@@ -1,0 +1,12 @@
+streamlit>=1.40
+psycopg[binary]>=3.2
+pgvector>=0.3
+numpy
+python-dotenv
+pypdf>=5
+langchain-huggingface>=0.1
+langchain-text-splitters>=0.3
+sentence-transformers>=3
+# CPU-only PyTorch keeps the install small on free hosting
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
