@@ -1,4 +1,5 @@
 """PDF loading and chunking."""
+from io import BytesIO
 from pathlib import Path
 
 import pypdf
@@ -13,15 +14,35 @@ def _clean(text: str) -> str:
     return text.replace("\x00", "").strip()
 
 
-def load_pdf_pages(path: Path) -> list[Document]:
-    """One Document per non-empty page. `source` is the file name only (no local paths)."""
-    reader = pypdf.PdfReader(str(path))
+def _pages(reader: pypdf.PdfReader, source: str) -> list[Document]:
     docs = []
     for i, page in enumerate(reader.pages):
         text = _clean(page.extract_text() or "")
         if text:
-            docs.append(Document(page_content=text, metadata={"source": path.name, "page": i}))
+            docs.append(Document(page_content=text, metadata={"source": source, "page": i}))
     return docs
+
+
+def load_pdf_pages(path: Path) -> list[Document]:
+    """One Document per non-empty page. `source` is the file name only (no local paths)."""
+    return _pages(pypdf.PdfReader(str(path)), path.name)
+
+
+def load_pdf_bytes(data: bytes, source: str) -> list[Document]:
+    return _pages(pypdf.PdfReader(BytesIO(data)), source)
+
+
+def count_pages_bytes(data: bytes) -> int:
+    """Page count without extracting text. Raises ValueError with a user-safe message."""
+    try:
+        reader = pypdf.PdfReader(BytesIO(data))
+        if reader.is_encrypted:
+            raise ValueError("Password-protected PDFs are not supported.")
+        return len(reader.pages)
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("This file could not be read as a PDF.") from None
 
 
 def split_pages(docs: list[Document]) -> list[Document]:

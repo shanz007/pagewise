@@ -11,3 +11,6 @@ EMBEDDING_DIM = 384
 
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
+
+# Shown in the app where visitors can request a token for the private-upload tab.
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "mail2shanaka@gmail.com")

@@ -1,0 +1,10 @@
+# Light dependencies for the test suite (no PyTorch needed)
+pytest
+reportlab
+psycopg[binary]>=3.2
+pgvector>=0.3
+numpy
+python-dotenv
+pypdf>=5
+langchain-core
+langchain-text-splitters>=0.3

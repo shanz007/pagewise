@@ -2,8 +2,8 @@
 import os
 
 import psycopg
-from pgvector.psycopg import register_vector
 from dotenv import load_dotenv
+from pgvector.psycopg import register_vector
 
 load_dotenv()
 

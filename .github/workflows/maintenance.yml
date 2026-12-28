@@ -1,18 +1,19 @@
-name: keepalive
-# Free Supabase projects pause after a week of inactivity; this runs a tiny query twice a week.
+permissions:
+  contents: read
+name: maintenance
 on:
   schedule:
-    - cron: "0 6 * * 1,4"
+    - cron: "15 3 * * *"
   workflow_dispatch:
 jobs:
-  ping:
+  cleanup:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "psycopg[binary]"
-      - run: python scripts/keepalive.py
+      - run: pip install "psycopg[binary]" pgvector numpy python-dotenv pypdf langchain-core langchain-text-splitters
+      - run: python -m scripts.cleanup
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

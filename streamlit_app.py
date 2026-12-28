@@ -1,13 +1,21 @@
+from datetime import timezone
+
 import streamlit as st
 
+from app import uploads as up
+from app.config import CONTACT_EMAIL
+from app.db import connect
 from app.search import list_sources, search
+
+REPO_URL = "https://github.com/shanz007/pagewise"
 
 st.set_page_config(page_title="Pagewise", page_icon="📄", layout="centered")
 st.title("📄 Pagewise")
-st.caption("Search a PDF library by meaning, not keywords. Ask in English or Finnish.")
+st.markdown("**Find instant answers across English and Finnish PDFs—with exact page numbers.**")
+st.caption("Ask a question in English or Finnish and jump straight to the matching passage, with zero AI guesswork.")
 
 
-@st.cache_resource(show_spinner="Loading the language model (first visit only)...")
+@st.cache_resource(show_spinner="Getting ready for your first search (this takes a moment)...")
 def warm_up():
     from app.embeddings import get_embeddings
 
@@ -15,37 +23,212 @@ def warm_up():
     return True
 
 
-try:
-    sources = list_sources()
-except Exception as exc:  # connection or schema problem
-    st.error("Could not reach the database. Check the DATABASE_URL secret.")
-    st.caption(type(exc).__name__)
-    st.stop()
+@st.cache_data(ttl=60, show_spinner=False)
+def public_settings() -> dict:
+    try:
+        with connect(register=False) as conn:
+            return up.load_settings(conn)
+    except Exception:
+        return dict(up.DEFAULTS)
 
-if not sources:
-    st.info("No documents are indexed yet. Run `python -m scripts.ingest data/` first.")
-    st.stop()
 
-with st.sidebar:
-    st.header("Options")
-    names = ["All documents"] + [s for s, _ in sources]
-    choice = st.selectbox("Document", names)
-    k = st.slider("Results", 1, 10, 5)
-    st.markdown("**Indexed**")
-    for name, n in sources:
-        st.caption(f"{name} · {n} passages")
-    st.caption("This is a public demo. Do not index private documents.")
-
-query = st.text_input("Ask a question", placeholder="e.g. How was thermal comfort measured?")
-
-if query:
-    warm_up()
-    with st.spinner("Searching..."):
-        hits = search(query, k=k, source=None if choice == "All documents" else choice)
+def show_hits(hits):
     if not hits:
-        st.warning("No results.")
+        st.warning("😕 Nothing matched. Try asking in different words.")
+        return
     for i, hit in enumerate(hits):
         with st.expander(
-            f"{hit.source} · page {hit.page + 1} · match {hit.score:.2f}", expanded=(i == 0)
+            f"{hit.source} · page {hit.page + 1} · Relevance {hit.score:.2f}", expanded=(i == 0)
         ):
             st.write(hit.content)
+    st.caption("💡 Relevance score (0–1): Measures meaning similarity across languages, not exact keyword matches. Anything above 0.25 is usually a strong hit.")
+
+
+def show_db_error(exc: Exception):
+    st.error("😔 We can't reach the document library right now. Please try again in a moment.")
+    with st.expander("Technical details"):
+        st.caption(f"{type(exc).__name__}: {str(exc)[:200]}")
+
+
+# ---------------------------------------------------------------- examples tab
+def render_demo():
+    st.markdown("Test cross-language search right now on sample Finnish & English PDFs—no sign-up needed.")
+    try:
+        sources = list_sources()
+    except Exception as exc:
+        show_db_error(exc)
+        return
+    if not sources:
+        st.info("📭 There are no example documents yet. Please check back soon.")
+        return
+
+    col1, col2 = st.columns([3, 1])
+    choice = col1.selectbox("Choose a sample document ", ["All example documents"] + [s for s, _ in sources])
+    k = col2.slider("Max passages to show   ", 1, 10, 5, key="demo_k")
+    query = st.text_input(
+        " Ask a question (in English or Finnish)?",
+        placeholder="e.g. How was thermal comfort measured?",
+        key="demo_q",
+    )
+    if query:
+        warm_up()
+        with st.spinner("🔎 Searching..."):
+            show_hits(
+                search(query, k=k, source=None if choice == "All example documents" else choice)
+            )
+    else:
+        st.caption("💡 Tip: ask a full question, like you would ask a person.")
+    with st.expander("📚 Example documents"):
+        for name, n in sources:
+            st.caption(f"{name} · {n} passages")
+
+
+# ---------------------------------------------------------------- own document tab
+def good_to_know(s: dict):
+    with st.container(border=True):
+        st.markdown(
+            f"""**ℹ️ Demo Specs & Privacy**
+- Please **don't upload anything private or sensitive (confidential)**. This is a public demo application.
+- **File limits:** Upload **1 digital PDF at a time (up to {s['max_file_mb']} MB / {s['max_pages']}** pages. Scanned images without selectable text aren't supported yet).
+- **Fair use:** Free demo capacity is  **{s['daily_upload_limit_global']} per person/day** ({s['daily_upload_limit_global']} in total across all users).
+- **Privacy & auto-delete:** Text is stored temporarily on Streamlit & Supabase and **automatically deleted after {s['retention_days']}** days (or instantly when you click Delete).
+- This is an early demo. Results may not be perfect, and the service may change or pause."""
+        )
+
+
+def render_own():
+    s = public_settings()
+    st.markdown("Want to try Pagewise on **your own PDF**?  It simply takes only three steps:")
+    st.markdown("**1.** Request a free access code   **2.** Upload your PDF    **3.** Ask questions")
+    good_to_know(s)
+
+    state_token = st.session_state.get("token")
+    if state_token is not None:
+        try:
+            with connect(register=False) as conn:
+                valid = up.token_is_valid(conn, state_token.id)
+        except Exception as exc:
+            show_db_error(exc)
+            return
+        if not valid:
+            st.session_state.pop("token", None)
+            state_token = None
+
+    if state_token is None:
+        st.markdown("#### Enter your access code")
+        with st.form("login"):
+            raw = st.text_input("Access code", type="password")
+            submitted = st.form_submit_button("Unlock Upload")
+            mail = f"mailto:{CONTACT_EMAIL}?subject=Pagewise%20access%20code%20request"
+            st.info(
+            f"✉️ **Need an access code?** [ Request a free code via email]({mail}) "
+            "— just share a quick note on what kind of PDFs you want to test, and I'll send one over!."
+        )
+        if submitted:
+            try:
+                with connect(register=False) as conn:
+                    found = up.verify_token(conn, raw)
+            except Exception as exc:
+                show_db_error(exc)
+                return
+            if found:
+                st.session_state["token"] = found
+                st.rerun()
+            st.error("That access code isn't valid, has expired or was revoked.")
+        return
+
+    token = state_token
+    head, out = st.columns([4, 1])
+    head.success(f"👋 Hi {token.label}!")
+    if out.button("Sign out"):
+        st.session_state.pop("token", None)
+        st.rerun()
+
+    try:
+        with connect() as conn:
+            active = up.get_active_upload(conn, token.id)
+            used_all, used_user = up.daily_usage(conn, token.id)
+            settings = up.load_settings(conn)
+    except Exception as exc:
+        show_db_error(exc)
+        return
+    max_mb, max_pages = up.limits_for(settings, token)
+    left_all = max(settings["daily_upload_limit_global"] - used_all, 0)
+    left_user = max(settings["daily_upload_limit_per_user"] - used_user, 0)
+
+    if active is None:
+        st.markdown("#### 📤 Upload your PDF")
+        st.caption(
+            f"Up to {max_mb} MB and {max_pages} pages · Uploads left today: "
+            f"{left_user} for you, {left_all} for everyone (resets at midnight UTC)"
+        )
+        key = f"uploader_{st.session_state.get('uploader_n', 0)}"
+        file = st.file_uploader("Choose a PDF file", type=["pdf"], key=key)
+        agree = st.checkbox(
+            "I understand this is a public demo and my PDF contains nothing private or sensitive."
+        )
+        if st.button("📤 Upload", disabled=not (file and agree)):
+            bar = st.progress(0.0, text="Reading your PDF...")
+            try:
+                with connect() as conn:
+                    up.process_upload(
+                        conn,
+                        token,
+                        file.getvalue(),
+                        file.name,
+                        progress=lambda d, t: bar.progress(
+                            d / t, text=f"Getting your document ready... {int(d / t * 100)}%"
+                        ),
+                    )
+                st.session_state["uploader_n"] = st.session_state.get("uploader_n", 0) + 1
+                st.rerun()
+            except up.UploadRefused as exc:
+                bar.empty()
+                st.error(str(exc))
+            except Exception:
+                bar.empty()
+                st.error("😔 Something went wrong while reading your file. Please try a different PDF.")
+    else:
+        expires = active.expires_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        st.markdown(f"#### 📄 Your document: {active.filename}")
+        st.caption(
+            f"{active.pages} pages · Auto-deletes on {expires}."
+            "(or remove it now to upload another PDF)."
+        )
+        if st.button("🗑️ Delete my document"):
+            with connect() as conn:
+                up.delete_upload(conn, token.id, active.id)
+            st.rerun()
+
+        st.markdown("#### 🔎 Ask about your document")
+        k = st.slider(" Max passages to show", 1, 10, 5, key="own_k")
+        query = st.text_input("Ask a question (in English or Finnish) ?",
+        placeholder="e.g. How was thermal comfort measured?",
+        key="own_q")
+        if query:
+            warm_up()
+            with st.spinner("🔎 Searching..."):
+                show_hits(search(query, k=k, upload_id=active.id))
+
+    with st.expander("💬 Share feedback or suggest a real-world use case"):
+        st.caption("Did Pagewise find the right page? Tell me what worked, what missed, or what kind of documents you'd love to search next!")
+        with st.form("feedback", clear_on_submit=True):
+            msg = st.text_area("Your feedback or use-case idea", max_chars=2000)
+            sent = st.form_submit_button("Send")
+        if sent:
+            try:
+                with connect() as conn:
+                    up.add_feedback(conn, token.id, msg)
+                st.success(" Thank you! Your comment was saved.")
+            except up.UploadRefused as exc:
+                st.warning(str(exc))
+
+
+tab_demo, tab_own = st.tabs(["🔎 Explore examples", "🔑 Test Pagewise on your own PDF"])
+with tab_demo:
+    render_demo()
+with tab_own:
+    render_own()
+
+st.divider()
+st.caption("Built by Niranjan with ❤️ using [Streamlit](https://streamlit.io) · Open source ([MIT License]({REPO_URL}))")

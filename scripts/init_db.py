@@ -9,9 +9,11 @@ from app.db import connect  # noqa: E402
 
 
 def main() -> None:
-    sql = (Path(__file__).resolve().parent.parent / "sql" / "schema.sql").read_text()
+    sql_dir = Path(__file__).resolve().parent.parent / "sql"
     with connect(register=False) as conn:
-        conn.execute(sql)
+        for path in sorted(sql_dir.glob("*.sql")):  # 001_..., 002_... in order; all re-runnable
+            conn.execute(path.read_text())
+            print(f"applied {path.name}")
     print("Database ready.")
 
 
