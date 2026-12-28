@@ -3,11 +3,11 @@ from datetime import timezone
 import streamlit as st
 
 from app import uploads as up
-from app.config import CONTACT_EMAIL
 from app.db import connect
 from app.search import list_sources, search
 
 REPO_URL = "https://github.com/shanz007/pagewise"
+CONTACT_EMAIL = "mail2shanaka@gmail.com"
 
 st.set_page_config(page_title="Pagewise", page_icon="📄", layout="centered")
 st.title("📄 Pagewise")
@@ -231,4 +231,5 @@ with tab_own:
     render_own()
 
 st.divider()
-st.caption("Built by Niranjan with ❤️ using [Streamlit](https://streamlit.io) · Open source ([MIT License]({REPO_URL}))")
+st.caption(f"Pagewise is open source (MIT licence) · [Code on GitHub]({REPO_URL})")
+st.caption("Built by Shanaka with ❤️ using [Streamlit](https://streamlit.io) · Open source ([MIT License]({REPO_URL})")
