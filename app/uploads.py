@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.config import EMBEDDING_DIM
-from app.pdf_utils import count_pages_bytes, load_pdf_bytes, split_pages
+from app.pdf_utils import count_pages_bytes, has_active_content, load_pdf_bytes, split_pages
 
 # Fallbacks; real values live in the `settings` table and can be changed without a redeploy.
 DEFAULTS = {
@@ -52,6 +52,15 @@ class Upload:
     expires_at: datetime
 
 
+# Access codes created by scripts/tokens.py look like "pw_" + 32 URL-safe characters.
+_TOKEN_RE = re.compile(r"^pw_[A-Za-z0-9_-]{20,64}$")
+
+
+def looks_like_token(raw: str) -> bool:
+    """Cheap format check, so junk or malicious input never reaches the database."""
+    return bool(_TOKEN_RE.fullmatch((raw or "").strip()))
+
+
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.strip().encode()).hexdigest()
 
@@ -80,7 +89,7 @@ def limits_for(settings: dict[str, int], token: Token) -> tuple[int, int]:
 
 def verify_token(conn, raw: str) -> Token | None:
     raw = (raw or "").strip()
-    if not raw or len(raw) > 200:
+    if not looks_like_token(raw):
         return None
     row = conn.execute(
         """select id, label, max_file_mb, max_pages from access_tokens
@@ -216,6 +225,9 @@ def process_upload(conn, token: Token, data: bytes, filename: str,
                    progress: Callable[[int, int], None] | None = None,
                    embed_fn: Callable[[list[str]], list[list[float]]] | None = None) -> Upload:
     """Validate, reserve a slot, index the PDF. Raises UploadRefused with a safe message."""
+    # Uploads are never allowed without a currently valid access code, whatever the page shows.
+    if not token_is_valid(conn, token.id):
+        raise UploadRefused("Your access code is no longer valid. Please sign in again.")
     settings = load_settings(conn)
     max_mb, max_pages = limits_for(settings, token)
 
@@ -223,6 +235,8 @@ def process_upload(conn, token: Token, data: bytes, filename: str,
         raise UploadRefused(f"The file is larger than the {max_mb} MB limit.")
     if not data.startswith(b"%PDF-"):
         raise UploadRefused("Only PDF files are accepted.")
+    if has_active_content(data):
+        raise UploadRefused("PDFs that contain scripts or embedded files are not accepted.")
     try:
         n_pages = count_pages_bytes(data)
     except ValueError as exc:
@@ -257,7 +271,7 @@ def process_upload(conn, token: Token, data: bytes, filename: str,
                 for c, v in zip(chunks, vectors)
             ],
         )
-    except Exception:
+    except BaseException:  # includes interruptions, so no half-finished upload is left behind
         discard_upload(conn, upload_id)
         raise
     return get_active_upload(conn, token.id)

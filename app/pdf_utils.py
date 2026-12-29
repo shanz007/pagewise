@@ -1,4 +1,5 @@
 """PDF loading and chunking."""
+import re
 from io import BytesIO
 from pathlib import Path
 
@@ -50,3 +51,10 @@ def split_pages(docs: list[Document]) -> list[Document]:
         chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP, add_start_index=True
     )
     return [d for d in splitter.split_documents(docs) if d.page_content.strip()]
+
+
+# small heuristic checking to track unwanted exections 
+_ACTIVE_CONTENT = re.compile(rb"/(JavaScript|JS|Launch|EmbeddedFile|RichMedia)(?![A-Za-z])")
+
+def has_active_content(data: bytes) -> bool:
+    return bool(_ACTIVE_CONTENT.search(data))

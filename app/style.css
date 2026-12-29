@@ -1,0 +1,59 @@
+/* Pagewise look: a framed app, shaded tabs, a highlighted search box.
+   Colours use transparency so they work in both light and dark themes. */
+
+/* Frame around the whole app */
+[data-testid="stMainBlockContainer"], .block-container {
+  max-width: 820px;
+  margin: 4.6rem auto 1rem auto;
+  padding: 2rem 2.2rem 1.5rem 2.2rem !important;
+  border: 2px solid rgba(37, 99, 235, 0.55);
+  border-radius: 18px;
+  background: rgba(37, 99, 235, 0.03);
+  box-shadow: 0 6px 24px rgba(37, 99, 235, 0.14);
+}
+@media (max-width: 640px) {
+  [data-testid="stMainBlockContainer"], .block-container {
+    margin: 4.4rem 0.4rem 0.4rem 0.4rem;
+    padding: 1.2rem 1rem 1rem 1rem !important;
+  }
+}
+
+/* Shaded tabs (role-based selectors work across Streamlit versions) */
+.stTabs [role="tablist"] {
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.10);
+  border-bottom: none !important;
+}
+.stTabs [role="tab"] {
+  height: auto;
+  padding: 9px 16px;
+  border-radius: 9px;
+  background: rgba(37, 99, 235, 0.08);
+  transition: background 0.15s;
+}
+.stTabs [role="tab"]:hover { background: rgba(37, 99, 235, 0.18); }
+.stTabs [role="tab"][aria-selected="true"] {
+  background: rgba(37, 99, 235, 0.30);
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 #2563eb;
+}
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"],
+.stTabs .react-aria-SelectionIndicator { display: none; }
+
+/* Highlighted question boxes (the two search inputs) */
+.st-key-demo_q [data-testid="stTextInputRootElement"], .st-key-demo_q [data-baseweb="input"],
+.st-key-own_q  [data-testid="stTextInputRootElement"], .st-key-own_q  [data-baseweb="input"] {
+  border: 2px solid #f59e0b !important;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.12) !important;
+}
+.st-key-demo_q [data-baseweb="base-input"], .st-key-own_q [data-baseweb="base-input"],
+.st-key-demo_q input, .st-key-own_q input { background: transparent !important; }
+.st-key-demo_q [data-testid="stTextInputRootElement"]:focus-within, .st-key-demo_q [data-baseweb="input"]:focus-within,
+.st-key-own_q  [data-testid="stTextInputRootElement"]:focus-within, .st-key-own_q  [data-baseweb="input"]:focus-within {
+  border-color: #d97706 !important;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28);
+}
+.st-key-demo_q label p, .st-key-own_q label p { font-weight: 600; }
