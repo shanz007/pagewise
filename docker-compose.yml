@@ -1,4 +1,4 @@
-# Local development database only (the hosted version uses Supabase).
+# Local development environment (hosted versions use Supabase)
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -9,5 +9,16 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Points your containerized app to the local pg17 container
+      DATABASE_URL: postgresql://postgres:pagewise-dev@db:5432/pagewise
+    depends_on:
+      - db
+
 volumes:
   pgdata:
