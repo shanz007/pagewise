@@ -1,0 +1,18 @@
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [".venv", "data"]
+
+[tool.ruff.lint]
+# E/F: errors and unused code, I: import order, UP: modern syntax, B: likely bugs
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# the scripts load .env before importing the app, so imports are intentionally not at the top
+"scripts/*" = ["E402"]
+# Long prose strings in the UI are fine; the formatter does not split strings.
+"streamlit_app.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

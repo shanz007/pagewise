@@ -1,21 +1,27 @@
+# Pagewise container, works locally and on Google Cloud Run.
 FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/app/.cache/huggingface
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
+# requirements.txt already points pip at the CPU-only PyTorch index,
+# so no separate torch install is needed (and no compiler: all wheels are prebuilt).
 COPY requirements.txt .
-RUN pip install --no-cache-dir --extra-index-url https://pytorch.org torch \
-    && pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Pre-cache the multilingual MiniLM model inside the container image
-ENV HF_HOME=/app/.cache/huggingface
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
+# Bake the multilingual model into the image: no download at start-up, faster cold starts.
+RUN python -c "from sentence_transformers import SentenceTransformer; \
+SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
 
 COPY . .
 
-EXPOSE 8080
+# Run as a non-root user.
+RUN useradd --create-home app && chown -R app /app
+USER app
 
-CMD ["sh", "-c", "streamlit run app.py --server.port=${PORT:-8080} --server.address=0.0.0.0 --server.headless=true"]
+EXPOSE 8080
+# Cloud Run sets $PORT. DATABASE_URL must come from the environment / Secret Manager, never the image.
+CMD ["sh", "-c", "streamlit run streamlit_app.py --server.port=${PORT:-8080} --server.address=0.0.0.0 --server.headless=true"]

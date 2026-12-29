@@ -1,8 +1,15 @@
-.venv
-venv
+# Keep secrets and junk out of the image
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+data/*.pdf
 .git
+.github
+.venv
 __pycache__
 *.pyc
-.env
-.streamlit/secrets.toml
-pgdata
+.ruff_cache
+.pytest_cache
+tests
+sql
